@@ -42,7 +42,18 @@ const generatePersonalizedContent = async (name: string, industry: string) => {
     });
 
     const data = await response.json();
-    return data?.choices[1]?.message?.content;
+    
+    // ✅ Validate the response data
+    if (!data?.choices || data.choices.length === 0) {
+      throw new Error('No content generated from OpenAI API');
+    }
+
+    //return data?.choices[1]?.message?.content;
+    
+    // ✅ Fix: Use index 0 instead of 1 because index 1 will always return undefined
+    return data?.choices[0]?.message?.content;
+
+
   } catch (error) {
     console.error('Error generating personalized content:', error);
     // Fallback content
@@ -67,7 +78,12 @@ const handler = async (req: Request): Promise<Response> => {
     console.log(`Generated content: ${personalizedContent}`);
 
     const emailResponse = await resend.emails.send({
-      from: "Innovation Community <testing-email@lovable.dev>",
+      
+      //from: "Innovation Community <testing-email@lovable.dev>",
+      
+      //Change: change to default resend email
+      from: "Innovation Community <onboarding@resend.dev>",
+      
       to: [email],
       subject: `Welcome to the Innovation Revolution, ${name}! 🚀`,
       html: `

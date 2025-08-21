@@ -3,10 +3,11 @@ CREATE TABLE public.leads (
   id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
   name TEXT NOT NULL,
   email TEXT NOT NULL,
+  industry TEXT NOT NULL    --Missing column added because we need to send personalized emails to each industry
   submitted_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
   session_id TEXT,
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-  updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
+  updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
 );
 
 -- Enable Row Level Security

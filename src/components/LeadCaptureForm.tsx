@@ -10,43 +10,107 @@ export const LeadCaptureForm = () => {
   const [formData, setFormData] = useState({ name: '', email: '', industry: '' });
   const [validationErrors, setValidationErrors] = useState<ValidationError[]>([]);
   const [submitted, setSubmitted] = useState(false);
-  const [leads, setLeads] = useState<
-    Array<{ name: string; email: string; industry: string; submitted_at: string }>
-  >([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     setSubmitted(false);
   }, []);
+
   const getFieldError = (field: string) => {
     return validationErrors.find(error => error.field === field)?.message;
   };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    // Prevent multiple submissions
+    if (isSubmitting) return;
+    
     const errors = validateLeadForm(formData);
     setValidationErrors(errors);
 
     if (errors.length === 0) {
-      // Save to database
-try {
-  const { error: emailError } = await supabase.functions.invoke('send-confirmation', {
-    body: {
-      name: formData.name,
-      email: formData.email,
-      industry: formData.industry,
-    },
-  });
-
-  if (emailError) {
-    console.error('Error sending confirmation email:', emailError);
-  } else {
-    console.log('Confirmation email sent successfully');
-  }
-} catch (emailError) {
-  console.error('Error calling email function:', emailError);
-}
-
-      // Send confirmation email
+      setIsSubmitting(true);
+      
       try {
+        // Step 1: Check if email already exists
+        console.log('🔍 Checking for existing email:', formData.email);
+        
+        const { data: existingLeads, error: checkError } = await supabase
+          .from('leads')
+          .select('id, name, email, industry, created_at')
+          .eq('email', formData.email);
+
+        if (checkError) {
+          console.error('❌ Error checking for existing leads:', checkError);
+        }
+
+        console.log('📊 Existing leads found:', existingLeads?.length || 0);
+        if (existingLeads && existingLeads.length > 0) {
+          console.log('📋 Existing lead details:', existingLeads[0]);
+        }
+
+        if (existingLeads && existingLeads.length > 0) {
+          // Email already exists - show success message without saving duplicate
+          const existingLead = existingLeads[0];
+          console.log('✅ Email already exists in database:', existingLead);
+          
+          // Still send confirmation email to existing user
+          const { error: emailError } = await supabase.functions.invoke('send-confirmation', {
+            body: {
+              name: existingLead.name,
+              email: existingLead.email,
+              industry: existingLead.industry,
+            },
+          });
+
+          if (emailError) {
+            console.error('❌ Error sending confirmation email:', emailError);
+          } else {
+            console.log('📧 Confirmation email sent to existing user');
+          }
+
+          // Show success message
+          setSubmitted(true);
+          setFormData({ name: '', email: '', industry: '' });
+          console.log('🔄 Returning early - no duplicate save');
+          return; // Don't proceed with duplicate save
+        }
+
+        console.log('🆕 Email is new - proceeding to save');
+
+        // Step 2: Save lead to database (only if email doesn't exist)
+        console.log('💾 Attempting to save new lead to database...');
+        
+        const { data: leadData, error: dbError } = await supabase
+          .from('leads')
+          .insert({
+            name: formData.name,
+            email: formData.email,
+            industry: formData.industry,
+          })
+          .select()
+          .single();
+
+        if (dbError) {
+          console.error('❌ Error saving lead to database:', dbError);
+          
+          // Check if it's a duplicate constraint violation
+          if (dbError.code === '23505') {
+            console.log('🚫 Duplicate entry prevented by database constraint');
+            // Show success message since they're already registered
+            setSubmitted(true);
+            setFormData({ name: '', email: '', industry: '' });
+            return;
+          }
+          
+          // Show user-friendly error message for other errors
+          return;
+        }
+
+        console.log('✅ Lead saved to database:', leadData);
+
+        // Step 3: Send confirmation email (ONLY ONCE)
         const { error: emailError } = await supabase.functions.invoke('send-confirmation', {
           body: {
             name: formData.name,
@@ -57,22 +121,21 @@ try {
 
         if (emailError) {
           console.error('Error sending confirmation email:', emailError);
+          // Note: Lead is still saved even if email fails
         } else {
           console.log('Confirmation email sent successfully');
         }
-      } catch (emailError) {
-        console.error('Error calling email function:', emailError);
-      }
 
-      const lead = {
-        name: formData.name,
-        email: formData.email,
-        industry: formData.industry,
-        submitted_at: new Date().toISOString(), 
-      };
-      setLeads([...leads, lead]);
-      setSubmitted(true);
-      setFormData({ name: '', email: '', industry: '' });
+        // Step 4: Update UI state
+        setSubmitted(true);
+        setFormData({ name: '', email: '', industry: '' });
+        
+      } catch (error) {
+        console.error('Error in form submission:', error);
+        // Handle any other errors
+      } finally {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -100,7 +163,7 @@ try {
           </p>
 
           <p className="text-sm text-accent mb-8">
-            You're #{leads.length} in this session
+            You're part of our innovation community!
           </p>
 
           <div className="space-y-4">
@@ -147,7 +210,7 @@ try {
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="space-y-2">
             <div className="relative">
-              <User className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+              <User className="absolute left-3 top-1/2 transform -translate-x-1/2 w-5 h-5 text-muted-foreground" />
               <Input
                 type="text"
                 placeholder="Your name"
@@ -165,7 +228,7 @@ try {
 
           <div className="space-y-2">
             <div className="relative">
-              <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+              <Mail className="absolute left-3 top-1/2 transform -translate-x-1/2 w-5 h-5 text-muted-foreground" />
               <Input
                 type="email"
                 placeholder="your@email.com"
@@ -183,7 +246,7 @@ try {
 
           <div className="space-y-2">
             <div className="relative">
-              <Building2 className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-muted-foreground z-10" />
+              <Building2 className="absolute left-3 top-1/2 transform -translate-x-1/2 w-5 h-5 text-muted-foreground z-10" />
               <Select value={formData.industry} onValueChange={(value) => handleInputChange('industry', value)}>
                 <SelectTrigger className={`pl-10 h-12 bg-input border-border text-foreground transition-smooth
                   ${getFieldError('industry') ? 'border-destructive' : 'focus:border-accent focus:shadow-glow'}
@@ -209,10 +272,20 @@ try {
 
           <Button
             type="submit"
-            className="w-full h-12 bg-gradient-primary text-primary-foreground font-semibold rounded-lg shadow-glow hover:shadow-[0_0_60px_hsl(210_100%_60%/0.3)] transition-smooth transform hover:scale-[1.02]"
+            disabled={isSubmitting}
+            className="w-full h-12 bg-gradient-primary text-primary-foreground font-semibold rounded-lg shadow-glow hover:shadow-[0_0_60px_hsl(210_100%_60%/0.3)] transition-smooth transform hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <CheckCircle className="w-5 h-5 mr-2" />
-            Get Early Access
+            {isSubmitting ? (
+              <>
+                <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
+                Submitting...
+              </>
+            ) : (
+              <>
+                <CheckCircle className="w-5 h-5 mr-2" />
+                Get Early Access
+              </>
+            )}
           </Button>
         </form>
 
